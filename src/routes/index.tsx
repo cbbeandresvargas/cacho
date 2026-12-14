@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import ConfirmModal, { type ConfirmRequest } from '../components/ConfirmModal';
 import GameSummaryModal from '../components/GameSummaryModal';
+import ResetModal from '../components/ResetModal';
 import {
   AutoTurnIcon,
   CrownIcon,
@@ -30,6 +31,8 @@ import ScoreModal, {
 import {
   CATEGORIES,
   calculatePlayerStats,
+  clearSavedGameData,
+  createDefaultPlayers,
   createEmptyScores,
   createPlayer,
   getGameStatus,
@@ -72,6 +75,7 @@ export default function Home() {
   const [confirmRequest, setConfirmRequest] =
     createSignal<ConfirmRequest | null>(null);
   const [showSummary, setShowSummary] = createSignal(false);
+  const [showResetModal, setShowResetModal] = createSignal(false);
 
   // Preferencias y tema
   const [isDark, setIsDark] = createSignal(loadInitialDarkMode());
@@ -188,6 +192,7 @@ export default function Home() {
         setActiveTarget(null);
         setConfirmRequest(null);
         setShowSummary(false);
+        setShowResetModal(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -387,6 +392,10 @@ export default function Home() {
     }
   };
 
+  const hasHistoryOrWins = createMemo(
+    () => roundHistory().length > 0 || players.some((p) => p.wins > 0),
+  );
+
   const resetAllScores = () => {
     setPlayers((draft) => {
       for (const p of draft) {
@@ -394,6 +403,29 @@ export default function Home() {
       }
     });
     setUndoStack([]);
+    triggerHaptic('undo');
+  };
+
+  const clearAllRecord = () => {
+    clearSavedGameData();
+    setPlayers(() => createDefaultPlayers());
+    setRoundHistory([]);
+    setUndoStack([]);
+    setFocusedPlayerId(null);
+    setShowSummary(false);
+    setShowResetModal(false);
+    triggerHaptic('scratch');
+  };
+
+  const requestClearAllFromSummary = () => {
+    setShowSummary(false);
+    setConfirmRequest({
+      title: 'Borrar todo el registro',
+      message:
+        '¿Borrar puntajes, victorias, historial y reiniciar la mesa desde cero?',
+      confirmLabel: 'Borrar todo',
+      onConfirm: clearAllRecord,
+    });
   };
 
   const handleRematch = () => {
@@ -437,13 +469,7 @@ export default function Home() {
   };
 
   const requestResetAll = () => {
-    if (players.length === 0) return;
-    setConfirmRequest({
-      title: 'Reiniciar partida',
-      message: '¿Deseas poner en blanco los tableros de todos los jugadores?',
-      confirmLabel: 'Reiniciar',
-      onConfirm: resetAllScores,
-    });
+    setShowResetModal(true);
   };
 
   const requestResetPlayer = (playerId: string, playerName: string) => {
@@ -567,10 +593,9 @@ export default function Home() {
             <button
               type="button"
               onClick={requestResetAll}
-              disabled={players.length === 0}
-              title="Reiniciar puntajes de todos"
+              title="Reiniciar partida o borrar registro"
               aria-label="Reiniciar puntajes de todos"
-              class="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 disabled:opacity-40 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
+              class="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
             >
               <ResetIcon class="w-5 h-5" />
             </button>
@@ -622,10 +647,9 @@ export default function Home() {
             <button
               type="button"
               onClick={requestResetAll}
-              disabled={players.length === 0}
-              title="Reiniciar puntajes de todos"
+              title="Reiniciar partida o borrar registro"
               aria-label="Reiniciar puntajes de todos"
-              class="w-9 h-9 flex items-center justify-center text-slate-500 dark:text-slate-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-500/15 disabled:opacity-40 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
+              class="w-9 h-9 flex items-center justify-center text-slate-500 dark:text-slate-400 active:text-rose-600 active:bg-rose-50 dark:active:bg-rose-500/15 border border-slate-200 dark:border-slate-700 rounded-xl transition cursor-pointer"
             >
               <ResetIcon class="w-4 h-4" />
             </button>
@@ -881,7 +905,18 @@ export default function Home() {
         history={roundHistory()}
         onRematch={handleRematch}
         onClearHistory={requestClearHistory}
+        onClearAllRecord={requestClearAllFromSummary}
         onClose={() => setShowSummary(false)}
+      />
+
+      {/* Modal de reinicio (solo puntajes o borrar todo el registro) */}
+      <ResetModal
+        open={showResetModal()}
+        hasPlayers={players.length > 0}
+        hasHistoryOrWins={hasHistoryOrWins()}
+        onResetScores={resetAllScores}
+        onClearAllRecord={clearAllRecord}
+        onClose={() => setShowResetModal(false)}
       />
 
       {/* Modal de confirmación */}

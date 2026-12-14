@@ -100,7 +100,7 @@ describe('Anotador de Cacho (Home)', () => {
     ).not.toBeNull();
   });
 
-  test('adds a new player and resets all scores via confirmation modal', () => {
+  test('adds a new player, resets only scores, and clears entire record', () => {
     const {
       getAllByPlaceholderText,
       getAllByText,
@@ -123,14 +123,24 @@ describe('Anotador de Cacho (Home)', () => {
     fireEvent.click(getByText('20 (Normal)'));
     flush();
 
+    // Opción 1: Reiniciar solo puntajes (mantiene los 3 jugadores)
     fireEvent.click(getAllByLabelText('Reiniciar puntajes de todos')[0]!);
     flush();
 
     const alertDialog = getByRole('alertdialog');
     expect(alertDialog).toHaveTextContent('Reiniciar partida');
-    fireEvent.click(getByText('Reiniciar'));
+    fireEvent.click(getByText('Reiniciar solo puntajes'));
     flush();
 
     expect(getAllByText('0/11')).toHaveLength(3);
+
+    // Opción 2: Borrar todo el registro (reinicia mesa completa desde cero)
+    fireEvent.click(getAllByLabelText('Reiniciar puntajes de todos')[0]!);
+    flush();
+    fireEvent.click(getByText('Borrar todo el registro'));
+    flush();
+
+    expect(getAllByText('Balas')).toHaveLength(2);
+    expect(getAllByText('0/11')).toHaveLength(2);
   });
 });

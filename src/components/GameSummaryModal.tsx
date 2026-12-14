@@ -14,6 +14,7 @@ interface GameSummaryModalProps {
   history: readonly RoundRecord[];
   onRematch: () => void;
   onClearHistory: () => void;
+  onClearAllRecord: () => void;
   onClose: () => void;
 }
 
@@ -220,27 +221,36 @@ export default function GameSummaryModal(props: GameSummaryModalProps) {
           </div>
 
           {/* Botones de acción */}
-          <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row gap-2">
-            <Show when={canRecordRound()}>
+          <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col gap-2">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <Show when={canRecordRound()}>
+                <button
+                  type="button"
+                  onClick={() => props.onRematch()}
+                  class="flex-1 min-h-11 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer"
+                >
+                  <ResetIcon class="w-4 h-4" />
+                  <span>
+                    {props.gameStatus.finished
+                      ? 'Revancha (nueva partida)'
+                      : 'Cerrar ronda y revancha'}
+                  </span>
+                </button>
+              </Show>
               <button
                 type="button"
-                onClick={() => props.onRematch()}
-                class="flex-1 min-h-11 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer"
+                onClick={() => props.onClose()}
+                class="min-h-11 py-2.5 px-4 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm rounded-xl transition active:scale-95 cursor-pointer"
               >
-                <ResetIcon class="w-4 h-4" />
-                <span>
-                  {props.gameStatus.finished
-                    ? 'Revancha (nueva partida)'
-                    : 'Cerrar ronda y revancha'}
-                </span>
+                {props.gameStatus.finished ? 'Seguir editando' : 'Cerrar'}
               </button>
-            </Show>
+            </div>
             <button
               type="button"
-              onClick={() => props.onClose()}
-              class="min-h-11 py-2.5 px-4 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm rounded-xl transition active:scale-95 cursor-pointer"
+              onClick={() => props.onClearAllRecord()}
+              class="w-full py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition cursor-pointer"
             >
-              {props.gameStatus.finished ? 'Seguir editando' : 'Cerrar'}
+              Borrar todo el registro y empezar de cero
             </button>
           </div>
         </div>

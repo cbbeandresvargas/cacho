@@ -428,6 +428,16 @@ export function saveRoundHistory(history: RoundRecord[]): void {
   }
 }
 
+export function clearSavedGameData(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(STORAGE_PLAYERS_KEY);
+    window.localStorage.removeItem(STORAGE_HISTORY_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function loadInitialDarkMode(): boolean {
   if (typeof window === 'undefined') return false;
   try {
