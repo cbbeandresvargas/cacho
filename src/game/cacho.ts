@@ -17,6 +17,7 @@ export interface Player {
   id: string;
   name: string;
   scores: PlayerScores;
+  wins: number;
 }
 
 export interface SpecialOption {
@@ -187,6 +188,7 @@ export function createPlayer(name: string): Player {
     id: `p_${Date.now()}_${idCounter}_${Math.random().toString(36).slice(2, 6)}`,
     name: name.trim(),
     scores: createEmptyScores(),
+    wins: 0,
   };
 }
 
@@ -227,10 +229,111 @@ export function calculatePlayerStats(scores: PlayerScores): PlayerStats {
   };
 }
 
-const STORAGE_KEY = 'cacho_tablero_players_v1';
+export interface RankedStanding {
+  playerId: string;
+  name: string;
+  wins: number;
+  stats: PlayerStats;
+  rank: number;
+  diffFromTop: number;
+}
+
+export function getRankedStandings(players: readonly Player[]): RankedStanding[] {
+  const entries = players.map((p) => ({
+    playerId: p.id,
+    name: p.name,
+    wins: p.wins,
+    stats: calculatePlayerStats(p.scores),
+  }));
+
+  entries.sort((a, b) => {
+    if (a.stats.hasDormida !== b.stats.hasDormida) {
+      return a.stats.hasDormida ? -1 : 1;
+    }
+    if (b.stats.total !== a.stats.total) {
+      return b.stats.total - a.stats.total;
+    }
+    return b.stats.filledCount - a.stats.filledCount;
+  });
+
+  const topScore = entries[0]?.stats.total ?? 0;
+
+  let currentRank = 1;
+  return entries.map((entry, idx) => {
+    if (idx > 0) {
+      const prev = entries[idx - 1]!;
+      const sameTier =
+        prev.stats.hasDormida === entry.stats.hasDormida &&
+        prev.stats.total === entry.stats.total;
+      if (!sameTier) {
+        currentRank = idx + 1;
+      }
+    }
+    return {
+      ...entry,
+      rank: currentRank,
+      diffFromTop: entry.stats.total - topScore,
+    };
+  });
+}
+
+export interface GameStatus {
+  finished: boolean;
+  reason: 'dormida' | 'complete' | null;
+}
+
+export function getGameStatus(players: readonly Player[]): GameStatus {
+  if (players.length === 0) {
+    return { finished: false, reason: null };
+  }
+  let allComplete = true;
+  for (const player of players) {
+    const stats = calculatePlayerStats(player.scores);
+    if (stats.hasDormida) {
+      return { finished: true, reason: 'dormida' };
+    }
+    if (!stats.isComplete) {
+      allComplete = false;
+    }
+  }
+  if (allComplete) {
+    return { finished: true, reason: 'complete' };
+  }
+  return { finished: false, reason: null };
+}
+
+export interface RoundRecord {
+  id: string;
+  winnerNames: string[];
+  topScore: number;
+  hasDormida: boolean;
+  playedAt: string;
+}
+
+export interface UndoEntry {
+  playerId: string;
+  playerName: string;
+  categoryId: CategoryId;
+  previousValue: CellValue;
+  newValue: CellValue;
+}
+
+export interface UserPrefs {
+  autoAdvance: boolean;
+  keepAwake: boolean;
+}
+
+const STORAGE_PLAYERS_KEY = 'cacho_tablero_players_v1';
+const STORAGE_HISTORY_KEY = 'cacho_tablero_history_v1';
+const STORAGE_THEME_KEY = 'cacho_theme_v1';
+const STORAGE_PREFS_KEY = 'cacho_prefs_v1';
 
 function isValidCellValue(value: unknown): value is CellValue {
-  return value === null || value === 'X' || (typeof value === 'number' && Number.isFinite(value));
+  return (
+    value === null ||
+    value === 'X' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  );
 }
 
 export function loadSavedPlayers(): Player[] {
@@ -238,7 +341,7 @@ export function loadSavedPlayers(): Player[] {
     return createDefaultPlayers();
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_PLAYERS_KEY);
     if (!raw) return createDefaultPlayers();
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return createDefaultPlayers();
@@ -251,7 +354,9 @@ export function loadSavedPlayers(): Player[] {
         typeof (item as Player).id === 'string' &&
         typeof (item as Player).name === 'string'
       ) {
-        const rawScores = (item as Player).scores as Partial<Record<CategoryId, unknown>> | undefined;
+        const rawScores = (item as Player).scores as
+          | Partial<Record<CategoryId, unknown>>
+          | undefined;
         const scores = createEmptyScores();
         if (rawScores && typeof rawScores === 'object') {
           for (const key of ALL_CATEGORY_IDS) {
@@ -261,10 +366,16 @@ export function loadSavedPlayers(): Player[] {
             }
           }
         }
+        const rawWins = (item as Partial<Player>).wins;
+        const wins =
+          typeof rawWins === 'number' && Number.isFinite(rawWins) && rawWins >= 0
+            ? Math.floor(rawWins)
+            : 0;
         sanitized.push({
           id: (item as Player).id,
           name: (item as Player).name.slice(0, 16) || 'Jugador',
           scores,
+          wins,
         });
       }
     }
@@ -277,8 +388,110 @@ export function loadSavedPlayers(): Player[] {
 export function savePlayers(players: Player[]): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(players));
+    window.localStorage.setItem(STORAGE_PLAYERS_KEY, JSON.stringify(players));
   } catch {
     // Ignore storage quota or private-mode errors
+  }
+}
+
+export function loadRoundHistory(): RoundRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (r): r is RoundRecord =>
+          Boolean(r) &&
+          typeof r === 'object' &&
+          typeof (r as RoundRecord).id === 'string' &&
+          Array.isArray((r as RoundRecord).winnerNames) &&
+          typeof (r as RoundRecord).topScore === 'number',
+      )
+      .slice(0, 15);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRoundHistory(history: RoundRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_HISTORY_KEY,
+      JSON.stringify(history.slice(0, 15)),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadInitialDarkMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved = window.localStorage.getItem(STORAGE_THEME_KEY);
+    if (saved === 'dark') return true;
+    if (saved === 'light') return false;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
+export function saveDarkMode(isDark: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_THEME_KEY, isDark ? 'dark' : 'light');
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadPrefs(): UserPrefs {
+  if (typeof window === 'undefined') {
+    return { autoAdvance: false, keepAwake: false };
+  }
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PREFS_KEY);
+    if (!raw) return { autoAdvance: false, keepAwake: false };
+    const parsed = JSON.parse(raw) as Partial<UserPrefs>;
+    return {
+      autoAdvance: Boolean(parsed.autoAdvance),
+      keepAwake: Boolean(parsed.keepAwake),
+    };
+  } catch {
+    return { autoAdvance: false, keepAwake: false };
+  }
+}
+
+export function savePrefs(prefs: UserPrefs): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore
+  }
+}
+
+export type HapticKind = 'score' | 'scratch' | 'dormida' | 'undo';
+
+export function triggerHaptic(kind: HapticKind): void {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return;
+  }
+  try {
+    if (kind === 'dormida') {
+      navigator.vibrate([30, 50, 30, 50, 70]);
+    } else if (kind === 'scratch') {
+      navigator.vibrate([18, 30, 18]);
+    } else if (kind === 'undo') {
+      navigator.vibrate(12);
+    } else {
+      navigator.vibrate(15);
+    }
+  } catch {
+    // Ignore unsupported vibration errors
   }
 }

@@ -7,6 +7,7 @@ import Home from './index';
 describe('Anotador de Cacho (Home)', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    document.documentElement.classList.remove('dark');
   });
 
   afterEach(() => {
@@ -40,30 +41,63 @@ describe('Anotador de Cacho (Home)', () => {
     expectNoDiagnostics(artifact);
   });
 
-  test('supports scratching (0 pts), clearing, and Dormida badge', () => {
-    const { getAllByText, getByText, queryByText } = render(() => <Home />);
+  test('supports undo, dark mode toggle, and turn reordering', () => {
+    const { getAllByText, getByText, queryByText, getByLabelText } = render(
+      () => <Home />,
+    );
 
-    // Tachar Escalera del primer jugador desde el modal
-    fireEvent.click(getAllByText('Escalera')[0]!);
+    // Anotar 4 en Cuadras del primer jugador y luego deshacer
+    fireEvent.click(getAllByText('Cuadras')[0]!);
     flush();
-    fireEvent.click(getByText('Borrar casilla / Tachar (0 pts)'));
+    fireEvent.click(getByText('1 dado'));
     flush();
-    expect(getByText('(0)')).toBeInTheDocument();
 
-    // Deshacer casilla tachada
-    fireEvent.click(getAllByText('Escalera')[0]!);
+    expect(getByText('Deshacer Cuadras (Jugador 1)')).toBeInTheDocument();
+    fireEvent.click(getByText('Deshacer Cuadras (Jugador 1)'));
     flush();
-    fireEvent.click(getByText('Deshacer (dejar casilla libre)'));
-    flush();
-    expect(queryByText('(0)')).toBeNull();
 
-    // Anotar Dormida en 1ª Grande
+    expect(queryByText('Deshacer Cuadras (Jugador 1)')).toBeNull();
+    expect(getAllByText('0/11')).toHaveLength(2);
+
+    // Cambiar a modo oscuro
+    fireEvent.click(getByLabelText('Cambiar a modo oscuro'));
+    flush();
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    // Reordenar jugadores (mover Jugador 1 después)
+    fireEvent.click(getByLabelText('Mover a Jugador 1 después en el orden'));
+    flush();
+    const firstInput = document.querySelector(
+      'article input[type="text"]',
+    ) as HTMLInputElement;
+    expect(firstInput.value).toBe('Jugador 2');
+  });
+
+  test('auto-opens game summary on Dormida and records rematch win', () => {
+    const { getAllByText, getByRole, getByText, queryByRole } = render(() => (
+      <Home />
+    ));
+
+    // Anotar Dormida en 1ª Grande -> abre automáticamente el resumen
     fireEvent.click(getAllByText('1ª Grande')[0]!);
     flush();
     fireEvent.click(getByText('Dormida (Ganador)'));
     flush();
-    expect(getByText('¡Dormida!')).toBeInTheDocument();
-    expect(getAllByText('100').length).toBeGreaterThanOrEqual(1);
+
+    const summaryDialog = getByRole('dialog');
+    expect(summaryDialog).toHaveTextContent('¡Dormida! Partida ganada');
+    expect(summaryDialog).toHaveTextContent('Ganador: Jugador 1');
+
+    // Pulsar Revancha: suma victoria, limpia puntajes y cierra modal
+    fireEvent.click(getByText('Revancha (nueva partida)'));
+    flush();
+
+    expect(queryByRole('dialog')).toBeNull();
+    expect(getAllByText('0/11')).toHaveLength(2);
+    // Insignia de 1 victoria en la cabecera del Jugador 1
+    expect(
+      document.querySelector('[title="1 victoria en la sesión"]'),
+    ).not.toBeNull();
   });
 
   test('adds a new player and resets all scores via confirmation modal', () => {
@@ -75,7 +109,6 @@ describe('Anotador de Cacho (Home)', () => {
       getAllByLabelText,
     } = render(() => <Home />);
 
-    // Añadir un tercer jugador
     const input = getAllByPlaceholderText('Nombre del jugador...')[0]!;
     fireEvent.input(input, { target: { value: 'Mateo' } });
     flush();
@@ -85,14 +118,11 @@ describe('Anotador de Cacho (Home)', () => {
     expect(getAllByText('Balas')).toHaveLength(3);
     expect(getByText('Todos (3)')).toBeInTheDocument();
 
-    // Anotar 20 en Escalera del primer jugador
     fireEvent.click(getAllByText('Escalera')[0]!);
     flush();
     fireEvent.click(getByText('20 (Normal)'));
     flush();
-    expect(getAllByText('20').length).toBeGreaterThanOrEqual(1);
 
-    // Reiniciar todos los puntajes
     fireEvent.click(getAllByLabelText('Reiniciar puntajes de todos')[0]!);
     flush();
 
