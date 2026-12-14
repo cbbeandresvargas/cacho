@@ -25,6 +25,7 @@ interface PlayerBoardProps {
   playerIndex: number;
   totalPlayers: number;
   isLeader: boolean;
+  showWinCounter: boolean;
   onOpenCell: (playerId: string, categoryId: CategoryId) => void;
   onQuickScratch: (playerId: string, categoryId: CategoryId) => void;
   onRename: (playerId: string, newName: string) => void;
@@ -221,10 +222,15 @@ export default function PlayerBoard(props: PlayerBoardProps) {
             title="Toca para editar el nombre"
             class="font-bold text-slate-900 dark:text-white bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-amber-500 focus:outline-none truncate w-full text-base py-0.5"
           />
-          <Show when={props.player.wins > 0}>
+          <Show when={props.showWinCounter}>
             <span
               title={`${props.player.wins} ${props.player.wins === 1 ? 'victoria' : 'victorias'} en la sesión`}
-              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-mono-num font-bold shrink-0"
+              class={[
+                'inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold shrink-0',
+                props.player.wins > 0
+                  ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400',
+              ]}
             >
               <TrophyIcon class="w-3 h-3" />
               {props.player.wins}

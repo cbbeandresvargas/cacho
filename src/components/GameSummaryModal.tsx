@@ -14,7 +14,6 @@ interface GameSummaryModalProps {
   history: readonly RoundRecord[];
   onRematch: () => void;
   onClearHistory: () => void;
-  onClearAllRecord: () => void;
   onClose: () => void;
 }
 
@@ -22,11 +21,21 @@ export default function GameSummaryModal(props: GameSummaryModalProps) {
   const standings = createMemo(() => getRankedStandings(props.players));
   const topScore = createMemo(() => standings()[0]?.stats.total ?? 0);
   const canRecordRound = createMemo(
-    () => props.players.length > 0 && (props.gameStatus.finished || topScore() > 0),
+    () =>
+      props.players.length > 0 && (props.gameStatus.finished || topScore() > 0),
+  );
+
+  const hasWinsOrHistory = createMemo(
+    () => props.history.length > 0 || props.players.some((p) => p.wins > 0),
+  );
+
+  const winsLeaderboard = createMemo(() =>
+    [...props.players].sort((a, b) => b.wins - a.wins),
   );
 
   const headerTitle = createMemo(() => {
-    if (props.gameStatus.reason === 'dormida') return '¡Dormida! Partida ganada';
+    if (props.gameStatus.reason === 'dormida')
+      return '¡Dormida! Partida ganada';
     if (props.gameStatus.reason === 'complete') return '¡Partida terminada!';
     return 'Posiciones y resumen';
   });
@@ -96,7 +105,7 @@ export default function GameSummaryModal(props: GameSummaryModalProps) {
 
           {/* Contenido scrollable */}
           <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
-            {/* Tabla de posiciones actual */}
+            {/* Tabla de posiciones de la partida actual */}
             <Show
               when={standings().length > 0}
               fallback={
@@ -146,16 +155,8 @@ export default function GameSummaryModal(props: GameSummaryModalProps) {
                               </span>
                             </Show>
                           </div>
-                          <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span class="font-mono-num">
-                              {entry.stats.filledCount}/11 casillas
-                            </span>
-                            <Show when={entry.wins > 0}>
-                              <span class="text-amber-600 dark:text-amber-400 font-semibold">
-                                • {entry.wins}{' '}
-                                {entry.wins === 1 ? 'victoria' : 'victorias'}
-                              </span>
-                            </Show>
+                          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                            {entry.stats.filledCount}/11 casillas
                           </div>
                         </div>
                       </div>
@@ -176,81 +177,110 @@ export default function GameSummaryModal(props: GameSummaryModalProps) {
               </div>
             </Show>
 
-            {/* Historial de partidas recientes */}
-            <Show when={props.history.length > 0}>
-              <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div class="flex items-center justify-between mb-2">
+            {/* Contador de victorias por jugador e Historial */}
+            <Show when={hasWinsOrHistory()}>
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between gap-2">
                   <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Partidas anteriores ({props.history.length})
+                    Victorias por jugador
                   </h4>
                   <button
                     type="button"
                     onClick={() => props.onClearHistory()}
-                    class="text-[11px] font-semibold text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
+                    class="text-[11px] font-semibold text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 transition cursor-pointer"
                   >
-                    Limpiar historial
+                    Borrar historial
                   </button>
                 </div>
 
-                <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                  <For each={props.history}>
-                    {(round, idx) => (
-                      <div class="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-xs gap-2">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                          <span class="font-mono-num text-slate-400 dark:text-slate-500 shrink-0">
-                            #{props.history.length - idx()}
-                          </span>
-                          <span class="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                            {round.winnerNames.join(' & ')}
-                          </span>
-                          <Show when={round.hasDormida}>
-                            <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
-                              ★ Dormida
-                            </span>
-                          </Show>
-                        </div>
-                        <span class="font-mono-num font-bold text-slate-600 dark:text-slate-300 shrink-0">
-                          {round.topScore} pts
+                {/* Marcador acumulado de victorias */}
+                <div class="flex flex-wrap gap-1.5">
+                  <For each={winsLeaderboard()}>
+                    {(player) => (
+                      <div
+                        class={[
+                          'px-2.5 py-1.5 rounded-xl border text-xs flex items-center gap-1.5',
+                          player.wins > 0
+                            ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400',
+                        ]}
+                      >
+                        <TrophyIcon
+                          class={
+                            player.wins > 0
+                              ? 'w-3.5 h-3.5 text-amber-500 shrink-0'
+                              : 'w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0'
+                          }
+                        />
+                        <span class="font-semibold max-w-28 truncate">
+                          {player.name}
+                        </span>
+                        <span class="font-mono-num font-extrabold">
+                          {player.wins}
                         </span>
                       </div>
                     )}
                   </For>
                 </div>
+
+                {/* Historial de rondas anteriores */}
+                <Show when={props.history.length > 0}>
+                  <div>
+                    <h5 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">
+                      Partidas anteriores ({props.history.length})
+                    </h5>
+                    <div class="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                      <For each={props.history}>
+                        {(round, idx) => (
+                          <div class="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-xs gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                              <span class="font-mono-num text-slate-400 dark:text-slate-500 shrink-0">
+                                #{props.history.length - idx()}
+                              </span>
+                              <span class="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                {round.winnerNames.join(' & ')}
+                              </span>
+                              <Show when={round.hasDormida}>
+                                <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                                  ★ Dormida
+                                </span>
+                              </Show>
+                            </div>
+                            <span class="font-mono-num font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                              {round.topScore} pts
+                            </span>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+                </Show>
               </div>
             </Show>
           </div>
 
           {/* Botones de acción */}
-          <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col gap-2">
-            <div class="flex flex-col sm:flex-row gap-2">
-              <Show when={canRecordRound()}>
-                <button
-                  type="button"
-                  onClick={() => props.onRematch()}
-                  class="flex-1 min-h-11 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer"
-                >
-                  <ResetIcon class="w-4 h-4" />
-                  <span>
-                    {props.gameStatus.finished
-                      ? 'Revancha (nueva partida)'
-                      : 'Cerrar ronda y revancha'}
-                  </span>
-                </button>
-              </Show>
+          <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row gap-2">
+            <Show when={canRecordRound()}>
               <button
                 type="button"
-                onClick={() => props.onClose()}
-                class="min-h-11 py-2.5 px-4 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm rounded-xl transition active:scale-95 cursor-pointer"
+                onClick={() => props.onRematch()}
+                class="flex-1 min-h-11 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer"
               >
-                {props.gameStatus.finished ? 'Seguir editando' : 'Cerrar'}
+                <ResetIcon class="w-4 h-4" />
+                <span>
+                  {props.gameStatus.finished
+                    ? 'Revancha (nueva partida)'
+                    : 'Cerrar ronda y revancha'}
+                </span>
               </button>
-            </div>
+            </Show>
             <button
               type="button"
-              onClick={() => props.onClearAllRecord()}
-              class="w-full py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition cursor-pointer"
+              onClick={() => props.onClose()}
+              class="min-h-11 py-2.5 px-4 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm rounded-xl transition active:scale-95 cursor-pointer"
             >
-              Borrar todo el registro y empezar de cero
+              {props.gameStatus.finished ? 'Seguir editando' : 'Cerrar'}
             </button>
           </div>
         </div>

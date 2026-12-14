@@ -417,17 +417,6 @@ export default function Home() {
     triggerHaptic('scratch');
   };
 
-  const requestClearAllFromSummary = () => {
-    setShowSummary(false);
-    setConfirmRequest({
-      title: 'Borrar todo el registro',
-      message:
-        '¿Borrar puntajes, victorias, historial y reiniciar la mesa desde cero?',
-      confirmLabel: 'Borrar todo',
-      onConfirm: clearAllRecord,
-    });
-  };
-
   const handleRematch = () => {
     let record: RoundRecord | null = null;
     let firstId: string | null = null;
@@ -856,6 +845,7 @@ export default function Home() {
                       playerIndex={index()}
                       totalPlayers={players.length}
                       isLeader={isPlayerLeader(player)}
+                      showWinCounter={hasHistoryOrWins()}
                       onOpenCell={handleOpenCell}
                       onQuickScratch={handleQuickScratch}
                       onRename={handleRenamePlayer}
@@ -905,7 +895,6 @@ export default function Home() {
         history={roundHistory()}
         onRematch={handleRematch}
         onClearHistory={requestClearHistory}
-        onClearAllRecord={requestClearAllFromSummary}
         onClose={() => setShowSummary(false)}
       />
 

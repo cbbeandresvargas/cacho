@@ -73,10 +73,15 @@ describe('Anotador de Cacho (Home)', () => {
     expect(firstInput.value).toBe('Jugador 2');
   });
 
-  test('auto-opens game summary on Dormida and records rematch win', () => {
-    const { getAllByText, getByRole, getByText, queryByRole } = render(() => (
-      <Home />
-    ));
+  test('auto-opens game summary on Dormida, keeps win counter per player, and clears it with history', () => {
+    const {
+      getAllByText,
+      getByRole,
+      getByText,
+      queryByRole,
+      queryByText,
+      getAllByLabelText,
+    } = render(() => <Home />);
 
     // Anotar Dormida en 1ª Grande -> abre automáticamente el resumen
     fireEvent.click(getAllByText('1ª Grande')[0]!);
@@ -87,6 +92,10 @@ describe('Anotador de Cacho (Home)', () => {
     const summaryDialog = getByRole('dialog');
     expect(summaryDialog).toHaveTextContent('¡Dormida! Partida ganada');
     expect(summaryDialog).toHaveTextContent('Ganador: Jugador 1');
+    // No debe aparecer el botón de borrar todo el registro en el popup de la partida
+    expect(
+      queryByText('Borrar todo el registro y empezar de cero'),
+    ).toBeNull();
 
     // Pulsar Revancha: suma victoria, limpia puntajes y cierra modal
     fireEvent.click(getByText('Revancha (nueva partida)'));
@@ -94,10 +103,28 @@ describe('Anotador de Cacho (Home)', () => {
 
     expect(queryByRole('dialog')).toBeNull();
     expect(getAllByText('0/11')).toHaveLength(2);
-    // Insignia de 1 victoria en la cabecera del Jugador 1
+    // Contador de victorias visible en cada jugador mientras exista historial
     expect(
       document.querySelector('[title="1 victoria en la sesión"]'),
     ).not.toBeNull();
+    expect(
+      document.querySelector('[title="0 victorias en la sesión"]'),
+    ).not.toBeNull();
+
+    // Abrir resumen y borrar historial -> se borran también las victorias
+    fireEvent.click(getAllByLabelText('Posiciones y resumen')[0]!);
+    flush();
+    expect(getByText('Victorias por jugador')).toBeInTheDocument();
+
+    fireEvent.click(getByText('Borrar historial'));
+    flush();
+    fireEvent.click(getByText('Limpiar'));
+    flush();
+
+    expect(
+      document.querySelector('[title="1 victoria en la sesión"]'),
+    ).toBeNull();
+    expect(queryByText('Victorias por jugador')).toBeNull();
   });
 
   test('adds a new player, resets only scores, and clears entire record', () => {
