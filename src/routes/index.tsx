@@ -9,6 +9,7 @@ import {
   Show,
 } from 'solid-js';
 import ConfirmModal, { type ConfirmRequest } from '../components/ConfirmModal';
+import DiceCup from '../components/DiceCup';
 import GameSummaryModal from '../components/GameSummaryModal';
 import ResetModal from '../components/ResetModal';
 import {
@@ -907,6 +908,9 @@ export default function Home() {
         onClearAllRecord={clearAllRecord}
         onClose={() => setShowResetModal(false)}
       />
+
+      {/* Cubilete virtual */}
+      <DiceCup players={players} focusedPlayerId={focusedPlayerId()} />
 
       {/* Modal de confirmación */}
       <ConfirmModal

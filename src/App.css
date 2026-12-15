@@ -109,3 +109,14 @@
 .pb-safe {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
+
+@keyframes diceShake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(-4px, 2px) rotate(-12deg); }
+  40% { transform: translate(4px, -3px) rotate(10deg); }
+  60% { transform: translate(-3px, -2px) rotate(-8deg); }
+  80% { transform: translate(3px, 3px) rotate(8deg); }
+}
+.dice-shake {
+  animation: diceShake 0.25s linear infinite;
+}
